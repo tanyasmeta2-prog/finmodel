@@ -638,7 +638,6 @@ REPORT_ROWS = [
     ("subgroup", "A", 20, None, "Строительство подземной части", None),
     ("leaf", "A", 20, 10, "Земляные работы", ("ITEMS", "A.20.10")),
     ("leaf", "A", 20, 20, "Конструкции подземной части", ("ITEMS", "A.20.20")),
-    ("leaf", "A", None, None, "Кладовые (перегородки, отделка)", ("ITEMS", "A.—")),
     ("group", "B", None, None, "КОНСТРУКЦИИ", None),
     ("subgroup", "B", 10, None, "Несущие конструкции", None),
     ("leaf", "B", 10, 10, "Несущий каркас и плиты перекрытий, крыльцо, терраса", ("ITEMS", "B.10.10")),
@@ -4418,6 +4417,10 @@ def build_excel_report(state) -> bytes:
         # On EP group D is the sum of its detailed subgroups; MP keeps its aggregate.
         if not is_mp_stage and source == ("ITEMS", "D"):
             source = None
+        if not is_mp_stage and source == ("ITEMS", "A.20.20"):
+            structure = str(r_leaf_formula(source, name)).removeprefix("=")
+            storage = str(r_leaf_formula(("ITEMS", "A.—"), name)).removeprefix("=")
+            return f"=({structure})+({storage})"
         if source == ("G_AREA", "G.10.50"):
             base = r_leaf_formula(source, name).removeprefix("=")
             wall = r_leaf_formula(("G_LENGTH", "G.10.50.01"), name).removeprefix("=")
