@@ -46,27 +46,37 @@ def prepare(ss, names, ep_items):
                 if msg not in ss.legacy_warnings:ss.legacy_warnings.append(msg)
         tep.setdefault(HEAT_KEY,0.0)
         old=ss.block_rates.get(name)
-        if old is not None and (ss.get('methodology_revision')!=4 or ('Код' in old and 'D' not in set(old['Код']))):
-            ss.legacy_rates.setdefault(name,old.copy())
-        if old is not None and 'Код' in old and 'D.30.20' not in set(old['Код']):
-            selected='D.30.20.02' if ss.thermal_kind[name]=='Котельная' else 'D.30.20.01'
-            match=old[old['Код']==selected].copy()
-            if len(match):
-                match['Код']='D.30.20';old=pd.concat([old,match],ignore_index=True)
+        saved=ss.legacy_rates.get(name)
+        if saved is None or not isinstance(saved,pd.DataFrame):
+            saved=pd.DataFrame()
+        if old is not None and 'Код' in old:
+            # Preserve the previous aggregate value for audit, never spread it across detailed rates.
+            aggregate=old[old['Код']=='D'].copy()
+            if not aggregate.empty:
+                saved=pd.concat([saved[saved['Код']!='D'] if 'Код' in saved else saved,aggregate],ignore_index=True)
+                ss.legacy_rates[name]=saved.copy()
+            existing=set(old['Код'])
+            if 'Код' in saved:
+                recovered=saved[saved['Код'].astype(str).str.startswith('D.') & ~saved['Код'].isin(existing)]
+                if not recovered.empty:
+                    old=pd.concat([old,recovered],ignore_index=True)
+            if 'D.30.20' not in set(old['Код']):
+                selected='D.30.20.02' if ss.thermal_kind[name]=='Котельная' else 'D.30.20.01'
+                match=old[old['Код']==selected].copy()
+                if len(match):
+                    match['Код']='D.30.20';old=pd.concat([old,match],ignore_index=True)
+            if ss.get('methodology_revision')!=5 and not aggregate.empty and number(aggregate.iloc[0].get(RATE)):
+                msg=f'{name}: ставка D на ЭП сохранена в архиве; проверьте восстановленные детальные ставки и заполните отсутствующие.'
+                if msg not in ss.legacy_warnings:ss.legacy_warnings.append(msg)
         ss.block_rates[name]=normalise_rates(old,ep_items,'EP')
         ss.block_rates[name]['Применимость']='Применяется'
         old_mp=ss.block_mp_rates.get(name)
-        if ss.get('methodology_revision') != 4 and old_mp is not None:
-            ss.legacy_mp_rates.setdefault(name, old_mp.copy())
-        if ss.get('methodology_revision') != 4 and (old is not None or old_mp is not None):
-            msg=f'{name}: прежние ставки D и дверей сохранены в архиве; заполните новые укрупнённые ставки.'
-            if msg not in ss.legacy_warnings: ss.legacy_warnings.append(msg)
         ss.block_mp_rates[name]=normalise_rates(old_mp,MP_ITEMS,'MP')
         ss.block_mp_rates[name]['Применимость']='Применяется'
         ss.mp_sections.setdefault(name,pd.DataFrame(columns=SECTION_COLS))
         ss.ep_details[name]=normalise_details(ss.ep_details.get(name,pd.DataFrame(columns=DETAIL_COLS)))
         ss.facade_modes.setdefault(name, 'Укрупнённый')
-    ss.methodology_revision=4
+    ss.methodology_revision=5
 
 
 def facade_cost(rows, area, rate, mode):

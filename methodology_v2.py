@@ -51,7 +51,9 @@ def number(v):
 def stage_catalog(ep_items):
     result = []
     for code, name, group, unit, basis, default in ep_items:
-        if group == "D":
+        if code == "D.30.30":
+            result.append(("D.30.20", "ИТП / котельная — комплект на этап", "D", "руб/комплект", "ИТП / котельная, комплектов на этап", 0))
+            result.append((code, name, group, unit, basis, default))
             continue
         if code == "B.20.10":
             result.append((code, "Наружные стены и фасадные элементы", "B", "руб/м² фасада", "AREA_FACADE", 0))
@@ -62,7 +64,6 @@ def stage_catalog(ep_items):
             result.append(("E.20", "Мебель и аксессуары МОП", group, "руб/м² холла", "Площадь холлов МОП, м2", 0))
         elif group != "E":
             result.append((code, name, group, unit, basis, default))
-    result.append(("D", "Внутренние инженерные системы, лифты, ИТП / котельная", "D", "руб/м² ПП", "NSA", 0))
     return result
 
 
