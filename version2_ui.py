@@ -9,8 +9,8 @@ from openpyxl.utils import get_column_letter
 from methodology_v2 import *
 
 REVISION = 3
-SAVE_TABLES = ['block_mp_rates', 'mp_sections', 'ep_details', 'legacy_rates']
-SAVE_PLAIN = ['methodology_revision', 'thermal_kind', 'facade_modes', 'block_ids', 'legacy_warnings']
+SAVE_TABLES = ['block_mp_rates', 'mp_sections', 'ep_details', 'legacy_rates', 'legacy_mp_rates', 'block_g_mp']
+SAVE_PLAIN = ['methodology_revision', 'thermal_kind', 'facade_modes', 'block_ids', 'legacy_warnings', 'thermal_included']
 DETAIL_CODES = {v[0] for v in DETAIL_SPEC.values()}
 YELLOW = PatternFill('solid', fgColor='FFF2CC')
 BLUE = PatternFill('solid', fgColor='DDEBF7')
@@ -48,6 +48,8 @@ def add_template_sheets(wb, snapshot):
              ('МП — ставки A–E', 'block_mp_rates', list(rates_frame(MP_ITEMS).columns)),
              ('ЭП — фасады и элементы', 'ep_details', DETAIL_COLS),
              ('Архив прежних ставок', 'legacy_rates', ['Код', 'Статья затрат', RATE]),
+             ('Архив ставок МП', 'legacy_mp_rates', ['Код', 'Статья затрат', RATE]),
+             ('МП — наружные сети', 'block_g_mp', ['Код', 'Статья затрат', 'Единица измерения', 'Кол-во', RATE]),
              ('ЭП — источники ставок', 'ep_rates_metadata', ["Код", "Применимость", "Аналог", "Дата цен", "Состав работ / комментарий"])]
     for title, key, cols in specs:
         ws = wb.create_sheet(title)
@@ -70,7 +72,9 @@ def add_template_sheets(wb, snapshot):
 
 def restore_template(wb, ss, warns):
     sheets = {'МП — секции': ('mp_sections', SECTION_COLS), 'МП — ставки A–E': ('block_mp_rates', list(rates_frame(MP_ITEMS).columns)),
-              'ЭП — фасады и элементы': ('ep_details', DETAIL_COLS), 'Архив прежних ставок': ('legacy_rates', ['Код','Статья затрат',RATE])}
+              'ЭП — фасады и элементы': ('ep_details', DETAIL_COLS), 'Архив прежних ставок': ('legacy_rates', ['Код','Статья затрат',RATE]),
+              'Архив ставок МП': ('legacy_mp_rates', ['Код','Статья затрат',RATE]),
+              'МП — наружные сети': ('block_g_mp', ['Код','Статья затрат','Единица измерения','Кол-во',RATE])}
     names = set(ss['blocks_df']['Название блока'])
     for title, (key, cols) in sheets.items():
         ss.setdefault(key, {})

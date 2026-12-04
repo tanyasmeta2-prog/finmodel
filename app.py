@@ -32,6 +32,8 @@
 import base64
 import io
 import json
+import os
+import tempfile
 import re
 import threading
 from copy import deepcopy
@@ -569,6 +571,7 @@ DEFAULT_G_AREA_DF = pd.DataFrame(
 # Статьи G по сетям/кабелям — своей ТЭП-базы (длины) в методике нет, кол-во вводится вручную.
 ITEMS_G_LENGTH = [
     # (код, статья затрат, единица измерения, кол-во по умолчанию, ставка по умолчанию)
+    ("G.10.50.01", "Подпорные стенки", "пог. м", 0, 0),
     ("G.30.10", "Водоснабжение (наружные сети)", "п.м. трубопровода", 600, 18_000),
     ("G.30.20", "Хоз.быт. канализация (наружные сети)", "п.м. трубопровода", 600, 20_000),
     ("G.30.30", "Ливневая канализация (наружные сети)", "п.м. трубопровода", 500, 16_000),
@@ -664,48 +667,9 @@ REPORT_ROWS = [
     ("leaf", "C", 40, 10, "Отделка стен", None),
     ("leaf", "C", 40, 20, "Отделка полов", None),
     ("leaf", "C", 40, 30, "Отделка потолков", None),
-    ("group", "D", None, None, "ВНУТРЕННИЕ ИНЖЕНЕРНЫЕ СИСТЕМЫ", None),
-    ("subgroup", "D", 10, None, "Подъемно-транспортное оборудование", None),
-    ("leaf", "D", 10, 10, "Лифты", ("ITEMS", "D.10.10")),
-    ("leaf", "D", 10, 20, "Эскалаторы", None),
-    ("leaf", "D", 10, 90, "Специализированное транспортное оборудование, Мусоропровод", None),
-    ("subgroup", "D", 20, None, "Системы ВК, газоснабжения и технологические трубопроводы", None),
-    ("leaf", "D", 20, 10, "Сантехническое оборудование", ("ITEMS", "D.20.10")),
-    ("leaf", "D", 20, 20, "Водоснабжение", ("ITEMS", "D.20.20")),
-    ("leaf", "D", 20, 30, "Хоз.быт. канализация", ("ITEMS", "D.20.30")),
-    ("leaf", "D", 20, 40, "Ливневая канализация", ("ITEMS", "D.20.40")),
-    ("leaf", "D", 20, 90, "Технологические трубопроводы и газоснабжение", ("ITEMS", "D.20.90")),
-    ("subgroup", "D", 30, None, "Отопление, вентиляция и кондиционирования", None),
-    ("leaf", "D", 30, 10, "Автономные источники энергоснабжения", None),
-    ("leaf", "D", 30, 20, "Котельные, ИТП и оборудование", ("ITEMS", "D.30.20")),
-    ("leaf", "D", 30, 30, "Система отопления", ("ITEMS", "D.30.30")),
-    ("leaf", "D", 30, 40, "Системы вентиляции и кондиционирования", ("ITEMS", "D.30.40")),
-    ("leaf", "D", 30, 50, "Оборудование", None),
-    ("leaf", "D", 30, 60, "КИП, Автоматизация и Диспетчеризация", None),
-    ("leaf", "D", 30, 70, "Пуско-наладочные работы систем ОВиК", None),
-    ("leaf", "D", 30, 80, "Специализированные системы ОВиК", None),
-    ("subgroup", "D", 40, None, "Противопожарные системы", None),
-    ("leaf", "D", 40, 10, "Система спринклерного пожаротушения", None),
-    ("leaf", "D", 40, 20, "Система пожарного водоснабжения", None),
-    ("leaf", "D", 40, 30, "Пожарные шкафы и огнетушители", None),
-    ("leaf", "D", 40, 40, "Система АПС (Автоматическая пожарная сигнализация)", ("ITEMS", "D.40.40")),
-    ("leaf", "D", 40, 90, "Специализированные системы пожаротушения", None),
-    ("subgroup", "D", 50, None, "Электрические сети и оборудование", None),
-    ("leaf", "D", 50, 10, "Силовое оборудование и распределительные сети", ("ITEMS", "D.50.10")),
-    ("leaf", "D", 50, 20, "Сети освещения", ("ITEMS", "D.50.20")),
-    ("leaf", "D", 50, 30, "Слаботочные сети, системы телекоммуникации, интернет, домофон, АСКУЭ", ("ITEMS", "D.50.30")),
-    ("leaf", "D", 50, 40, "Установка конечных элементов в МОП", None),
-    ("leaf", "D", 50, 50, "Установка конечных элементов в квартирах", None),
-    ("leaf", "D", 50, 90, "Другие слаботочные сети и оборудование", None),
+    ("group", "D", None, None, "ВНУТРЕННИЕ ИНЖЕНЕРНЫЕ СИСТЕМЫ", ("ITEMS", "D")),
     ("group", "E", None, None, "ОБОРУДОВАНИЕ", None),
-    ("subgroup", "E", 10, None, "Технологическое оборудование", None),
-    ("leaf", "E", 10, 10, "Коммерческое оборудование", None),
-    ("leaf", "E", 10, 20, "Оборудование промышленного назначения", None),
-    ("leaf", "E", 10, 30, "Транспортное оборудование", None),
-    ("leaf", "E", 10, 90, "Другое технологическое оборудование", None),
-    ("subgroup", "E", 20, None, "Мебель и аксессуары", None),
-    ("leaf", "E", 20, 10, "Встроенная мебель и аксессуары", ("ITEMS", "E.20.10")),
-    ("leaf", "E", 20, 20, "Дополнительные аксессуары (при отдельном обосновании)", None),
+    ("leaf", "E", 20, None, "Мебель и аксессуары МОП", ("ITEMS", "E.20")),
     ("group", "F", None, None, "СПЕЦИАЛИЗИРОВАННЫЕ РАБОТЫ", None),
     ("subgroup", "F", 10, None, "Специализированные конструкции и системы", None),
     ("leaf", "F", 10, 10, "Специализированные несущие конструкции", None),
@@ -723,6 +687,7 @@ REPORT_ROWS = [
     ("leaf", "G", 10, 30, "Земляные работы по подготовке площадки", ("G_AREA", "G.10.30")),
     ("leaf", "G", 10, 40, "Удаление, вывоз и утилизация материалов и мусора", None),
     ("leaf", "G", 10, 50, "Инженерная подготовка территории", ("G_AREA", "G.10.50")),
+    ("leaf", "G", 10, 51, "Подпорные стенки", ("G_LENGTH", "G.10.50.01")),
     ("subgroup", "G", 20, None, "Благоустройство и озеленение", None),
     ("leaf", "G", 20, 10, "Дороги", ("G_AREA", "G.20.10")),
     ("leaf", "G", 20, 20, "Автостоянки", None),
@@ -900,7 +865,7 @@ _SAVE_DICT_OF_DF_KEYS = [
 # Простые JSON-совместимые значения (строки/словари чисел/словарь словарей)
 _SAVE_PLAIN_KEYS = [
     "tep_store", "block_mp_rate", "block_elevator_stops", "design_stage",
-    "project_name_input", "project_city_input", "scenario_select",
+    "project_name_input", "project_city_input", "scenario_select", "version_name_input", "version_id",
 ] + ui_v2.SAVE_PLAIN
 # Динамически именуемые ключи (cascade-хранилища и значения "Блок А" по умолчанию)
 _SAVE_PREFIXES = ("_cascade_", "_price_default_", "_smr_parking_default_", "_mp_korobka_default")
@@ -1009,6 +974,7 @@ def _ya_list() -> list:
             items.append({
                 "user_name": props["user_name"],
                 "project_name": props["project_name"],
+                "version_name": props.get("version_name", "Исходная"),
                 "saved_at": props.get("saved_at") or it.get("modified", ""),
                 "ref": it["name"],
             })
@@ -1099,7 +1065,9 @@ def current_save_path():
     user_name, project_name = current_user_and_project()
     if not user_name or not project_name:
         return None
-    return save_path_for(user_name, project_name)
+    base = save_path_for(user_name, project_name)
+    version_id = st.session_state.get("version_id", "")
+    return base[:-5] + "__v_" + version_id + ".json" if version_id else base
 
 
 def _invalidate_list_cache():
@@ -1133,6 +1101,7 @@ def list_saved_projects() -> list:
                 items.append({
                     "user_name": meta["user_name"],
                     "project_name": meta["project_name"],
+                    "version_name": meta.get("version_name", "Исходная"),
                     "saved_at": meta.get("saved_at", ""),
                     "ref": f.name,
                 })
@@ -1194,26 +1163,34 @@ def autosave_write(ref: str, user_name: str, project_name: str) -> None:
         meta = {
             "user_name": user_name,
             "project_name": project_name,
+            "version_name": st.session_state.get("version_name_input", "Исходная"),
             "saved_at": datetime.now().isoformat(timespec="seconds"),
         }
         data["_meta"] = meta
         text = json.dumps(data, ensure_ascii=False, default=_json_default)
         if STORAGE_MODE == "yadisk":
-            _get_ya_writer().submit(ref, text, meta)
+            _ya_upload(ref, text, meta)
+            st.session_state["_confirmed_save_at"] = meta["saved_at"]
             cache = st.session_state.get("_saves_cache")
             if cache and not any(s["ref"] == ref for s in cache[1]):
                 _invalidate_list_cache()  # новый проект — обновим список
         else:
             SAVES_DIR.mkdir(parents=True, exist_ok=True)
-            (SAVES_DIR / ref).write_text(text, encoding="utf-8")
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=SAVES_DIR, delete=False) as temp:
+                temp.write(text)
+                temp.flush()
+                os.fsync(temp.fileno())
+                temporary_path = temp.name
+            os.replace(temporary_path, SAVES_DIR / ref)
+            st.session_state["_confirmed_save_at"] = meta["saved_at"]
             POINTER_PATH.write_text(
                 json.dumps({"user_name": user_name, "project_name": project_name}, ensure_ascii=False),
                 encoding="utf-8",
             )
         st.session_state["_last_saved_sig"] = sig
         st.session_state.pop("_save_write_error", None)
-    except Exception:
-        st.session_state["_save_write_error"] = True
+    except Exception as exc:
+        st.session_state["_save_write_error"] = str(exc)[:300]
 
 
 def _storage_read(ref: str):
@@ -1243,6 +1220,13 @@ def autosave_load(ref: str) -> bool:
     except Exception:
         return False
     try:
+        # Старые сохранения не содержат новых хранилищ. Очистить предыдущее
+        # состояние перед восстановлением, чтобы не перенести данные между проектами.
+        for key in _SAVE_DF_KEYS + _SAVE_DICT_OF_DF_KEYS + _SAVE_PLAIN_KEYS + ["indirect_items"]:
+            st.session_state.pop(key, None)
+        for key in list(st.session_state.keys()):
+            if isinstance(key, str) and key.startswith(_SAVE_PREFIXES):
+                st.session_state.pop(key, None)
         for key, records in data.get("df", {}).items():
             if records:
                 st.session_state[key] = pd.DataFrame(records)
@@ -1603,6 +1587,7 @@ def collect_template_data() -> dict:
     data = {
         "project": {
             "Наименование проекта": ss.get("project_name_input", ""),
+            "Версия расчёта": ss.get("version_name_input", "Исходная"),
             "Город": ss.get("project_city_input", ""),
             "Стадия (МП/ЭП)": "МП" if ss.get("design_stage") == STAGE_MP else "ЭП",
             "Сценарий": ss.get("scenario_select", "Базовый"),
@@ -1796,7 +1781,7 @@ def build_template_bytes(data: dict = None) -> bytes:
     _tpl_style_header(ws, 2)
     proj = data.get("project") or {"Наименование проекта": "ЖК «Пример»", "Город": "",
                                    "Стадия (МП/ЭП)": "МП", "Сценарий": "Базовый"}
-    for k in ["Наименование проекта", "Город", "Стадия (МП/ЭП)", "Сценарий"]:
+    for k in ["Наименование проекта", "Версия расчёта", "Город", "Стадия (МП/ЭП)", "Сценарий"]:
         ws.append([k, proj.get(k, "")])
     grid(ws, 2, 5, 1, 1, ro_fill)
     grid(ws, 2, 5, 2, 2, input_fill)
@@ -2034,6 +2019,7 @@ def parse_template(file_bytes: bytes):
     ss = {}
     ss["project_name_input"] = str(proj.get("Наименование проекта") or "Проект из файла")
     ss["project_city_input"] = str(proj.get("Город") or "")
+    ss["version_name_input"] = str(proj.get("Версия расчёта") or "Исходная")
     stage = str(proj.get("Стадия (МП/ЭП)") or "МП").strip().upper()
     ss["design_stage"] = STAGE_EP if stage.startswith("ЭП") else STAGE_MP
     scen = str(proj.get("Сценарий") or "Базовый").strip()
@@ -2289,6 +2275,8 @@ def sparse_template_fields():
                          "block_g_length", "Кол-во", code)
                    for code, name, *_ in ITEMS_G_LENGTH)
 
+    volumes.append(field("g_mp_wall_qty", "МП · Подпорные стенки", "G.10.50.01 · Длина подпорных стенок", "пог. м", "block_g_mp", "Кол-во", "G.10.50.01"))
+
     rates = [field(key, "Паркинг", label, unit, "_cascade_smr_parking", key,
                    applies=tuple(sorted(_PARK_APPLIES[key])))
              for key, label, unit in zip(
@@ -2309,6 +2297,10 @@ def sparse_template_fields():
     ):
         rates.extend(field(target + code, group, f"{code} · {label}", unit, target, column, code)
                      for code, label, *_ in items)
+    rates.extend(field("mp_" + code, "МП · Наружные сети (G)", f"{code} · {label}",
+                       "руб./пог. м" if code == "G.10.50.01" else "руб./м² участка",
+                       "block_g_mp", method_v2.RATE, code)
+                 for code, label, *_ in ITEMS_G_LENGTH)
     return dict(zip(sparse_excel.SHEETS, (tep, prices, volumes, rates)))
 
 
@@ -2318,7 +2310,7 @@ def plan_sparse_import(updates, warnings, audit):
         {
             "block_rates": DEFAULT_RATES_DF,
             "block_mp_rates": method_v2.rates_frame(method_v2.MP_ITEMS),
-            "block_g_area": DEFAULT_G_AREA_DF, "block_g_length": DEFAULT_G_LENGTH_DF,
+            "block_g_area": DEFAULT_G_AREA_DF, "block_g_length": DEFAULT_G_LENGTH_DF, "block_g_mp": DEFAULT_G_LENGTH_DF,
             "block_z_pct": DEFAULT_Z_PCT_DF, "block_z_fixed": DEFAULT_Z_FIXED_DF,
         },
         {"_cascade_prices": PRICE_COLS, "_cascade_smr_parking": SMR_PARKING_RATE_COLS},
@@ -2450,7 +2442,8 @@ with st.sidebar:
         help="Вместе с названием проекта (в шапке) определяет, куда сохраняются данные.",
     )
     _saves = list_saved_projects()
-    _options = [f"{s['user_name']} — {s['project_name']}" for s in _saves]
+    _saves = [s for s in _saves if s["user_name"].casefold() == st.session_state.get("user_name_input", "").strip().casefold()]
+    _options = [f"{s['user_name']} — {s['project_name']} · {s.get('version_name', 'Исходная')} · {s.get('saved_at', '')}" for s in _saves]
     if st.session_state.get("_project_picker") not in _options:
         st.session_state.pop("_project_picker", None)
     _picked = st.selectbox(
@@ -2507,6 +2500,17 @@ with st.sidebar:
                 st.session_state.pop("_last_saved_sig", None)
                 st.rerun()
 
+    with st.popover("Создать версию из текущей"):
+        _new_version = st.text_input("Название новой версии", key="_new_version_name")
+        if st.button("Создать копию версии", disabled=not _new_version.strip()):
+            from uuid import uuid4
+            st.session_state["version_name_input"] = _new_version.strip()
+            st.session_state["version_id"] = uuid4().hex
+            st.session_state.pop("_last_saved_sig", None)
+            st.session_state.pop("_confirmed_save_at", None)
+            st.rerun()
+    st.button("Сохранить сейчас", on_click=lambda: st.session_state.pop("_last_saved_sig", None))
+
     if STORAGE_MODE == "yadisk":
         _cur_ref = current_save_path()
         _writer = _get_ya_writer()
@@ -2527,6 +2531,7 @@ with st.sidebar:
 # ======================================================================
 st.caption("ТАЛАН · Экспресс-модель МП и ЭП · обновление ввода")
 st.title("Расчёт посадок · Версия 3")
+st.caption("Версия расчёта: " + st.session_state.get("version_name_input", "Исходная"))
 h1, h2, h3, h4, h5 = st.columns([3, 1.3, 1.1, 1.4, 1.5], vertical_alignment="bottom")
 with h1:
     project_name = st.text_input("Проект", placeholder="Название проекта", key="project_name_input") or "Без названия"
@@ -2571,6 +2576,8 @@ if "indirect_items" not in st.session_state:
     st.session_state.indirect_items = {}  # ключ раздела -> DataFrame статей (Наименование, Сумма)
 if "blocks_df" not in st.session_state:
     st.session_state.blocks_df = generate_default_table()
+if "block_g_mp" not in st.session_state:
+    st.session_state.block_g_mp = {}
 if "block_rates" not in st.session_state:
     st.session_state.block_rates = {}  # имя жилого блока -> DataFrame ставок (32 статьи A-E)
 if "block_g_area" not in st.session_state:
@@ -2776,6 +2783,7 @@ for _name in res_block_names:
 
 GZ_STORES = [
     ("block_g_area", DEFAULT_G_AREA_DF), ("block_g_length", DEFAULT_G_LENGTH_DF),
+    ("block_g_mp", DEFAULT_G_LENGTH_DF),
     ("block_z_pct", DEFAULT_Z_PCT_DF), ("block_z_fixed", DEFAULT_Z_FIXED_DF),
 ]
 for _store_name, _default_df in GZ_STORES:
@@ -2896,6 +2904,8 @@ with sub_park:
         ),
     )
     if all_block_names:
+        _park_view = blocks[["Название блока", "Тип блока", "Подземный паркинг, м/м", NAZEMNY_PARKING_COL]].copy()
+        st.dataframe(_park_view, hide_index=True, width="stretch")
         show_all_parking = st.checkbox("Показать все УБ", key="all_parking_blocks")
         parking_rate_store = base_row_table(
             "smr_parking", SMR_PARKING_RATE_COLS, {c: f"_smr_parking_default_{c}" for c in SMR_PARKING_RATE_COLS},
@@ -2953,10 +2963,17 @@ with sub_gz:
                 st.rerun()
         with gB:
             st.markdown("**G · сети и кабели**")
-            st.caption("Длины вводятся вручную")
-            _ed, _changed = ui_v2.gz_editor(st, st.session_state.block_g_length[gz_block], f"g_length_editor_{selected_id}")
+            _g_store = st.session_state.block_g_mp if is_mp_stage else st.session_state.block_g_length
+            _gf = _g_store[gz_block].copy()
+            if is_mp_stage:
+                _gf.loc[_gf["Код"] != "G.10.50.01", "Кол-во"] = _plot * 10000
+                _gf.loc[_gf["Код"] != "G.10.50.01", "Единица измерения"] = "м² участка"
+                st.caption("Для сетей база — площадь участка, м²; для подпорных стенок — пог. м.")
+            else:
+                st.caption("Длины вводятся вручную, пог. м.")
+            _ed, _changed = ui_v2.gz_editor(st, _gf, f"g_length_editor_{selected_id}_{is_mp_stage}")
             if _changed:
-                st.session_state.block_g_length[gz_block] = _ed
+                _g_store[gz_block] = _ed
                 st.rerun()
         _gi_preview = all_block_names.index(gz_block)
         _box_preview = 0.0
@@ -2964,7 +2981,9 @@ with sub_gz:
             _r = method_v2.effective_rates(st.session_state[active_store][gz_block])
             _box_preview = sum(detail_cost_override[c][_gi_preview] if c in detail_cost_override else qty_by_basis[c][_gi_preview] * method_v2.number(_r.get(c)) for c in item_codes_master)
         _ga = st.session_state.block_g_area[gz_block]
-        _gl = st.session_state.block_g_length[gz_block]
+        _gl = _g_store[gz_block].copy()
+        if is_mp_stage:
+            _gl.loc[_gl["Код"] != "G.10.50.01", "Кол-во"] = _plot * 10000
         _g_preview = _plot * pd.to_numeric(_ga["Ставка, руб/ед."], errors="coerce").fillna(0).sum() + (pd.to_numeric(_gl["Кол-во"], errors="coerce").fillna(0) * pd.to_numeric(_gl["Ставка, руб/ед."], errors="coerce").fillna(0)).sum()
         _pr = blocks.iloc[_gi_preview]
         _park_preview = (_pr["Подземный паркинг, м/м"] * _pr["Ставка СМР подземного м/м, руб"] if is_res[_gi_preview] else _pr[NAZEMNY_PARKING_COL] * _pr["Ставка СМР наземного м/м, руб"] + _pr["S коммерции 1 эт., м2"] * _pr["Ставка СМР коммерции паркинга, руб/м2"] + _pr["S кладовых, м2"] * _pr["Ставка СМР кладовых паркинга, руб/м2"])
@@ -3036,7 +3055,9 @@ for i in range(N_ROWS):
     name = blocks["Название блока"].iloc[i]
     g_area_block = st.session_state.block_g_area.get(name, DEFAULT_G_AREA_DF)
     g_area_total[i] = plot_area_col[i] * float(pd.to_numeric(g_area_block["Ставка, руб/ед."], errors="coerce").fillna(0.0).sum())
-    g_length_block = st.session_state.block_g_length.get(name, DEFAULT_G_LENGTH_DF)
+    g_length_block = (st.session_state.block_g_mp if is_mp_stage else st.session_state.block_g_length).get(name, DEFAULT_G_LENGTH_DF).copy()
+    if is_mp_stage:
+        g_length_block.loc[g_length_block["Код"] != "G.10.50.01", "Кол-во"] = plot_area_col[i] * 10000
     g_qty = pd.to_numeric(g_length_block["Кол-во"], errors="coerce").fillna(0.0)
     g_rate = pd.to_numeric(g_length_block["Ставка, руб/ед."], errors="coerce").fillna(0.0)
     g_length_total[i] = float((g_qty * g_rate).sum())
@@ -3255,8 +3276,10 @@ def collect_calculation_issues():
                     pair_issue(issues, name, qty_by_basis[code][i], rates.get(code),
                                f"{code} · {code_to_name[code]}", SMR, RATES, code_to_group[code], SMR, VOLUMES)
 
-        for _, article in st.session_state.block_g_length[name].iterrows():
-            pair_issue(issues, name, article["Кол-во"], article[method_v2.RATE],
+        _validation_networks = (st.session_state.block_g_mp if is_mp_stage else st.session_state.block_g_length)[name]
+        for _, article in _validation_networks.iterrows():
+            _quantity = plot_area_col[i] * 10000 if is_mp_stage and article["Код"] != "G.10.50.01" else article["Кол-во"]
+            pair_issue(issues, name, _quantity, article[method_v2.RATE],
                        f"{article['Код']} · {article['Статья затрат']}", SMR, GZ,
                        quantity_section=SMR, quantity_subsection=GZ)
         area_rates = st.session_state.block_g_area[name][method_v2.RATE]
@@ -3556,7 +3579,7 @@ def build_excel_report(state) -> bytes:
     Лист 1 ссылается на Лист 2 для себестоимости коробки жилых блоков —
     изменение ставок в каталоге (Лист 2) пересчитывает весь отчет."""
     wb = Workbook()
-    report_context = f"{project_name} · {project_city} · {'МП' if is_mp_stage else 'ЭП'} · {scenario_name}"
+    report_context = f"{project_name} · {st.session_state.get('version_name_input', 'Исходная')} · {project_city} · {'МП' if is_mp_stage else 'ЭП'} · {scenario_name}"
     detail_first = report.DETAIL_HEADER + 1
     ws1 = wb.active
     ws1.title = HELPER_SHEET_NAME
@@ -3689,9 +3712,11 @@ def build_excel_report(state) -> bytes:
         r = g_length_first_row + i
         style_cell(ws2.cell(row=r, column=1, value=code))
         style_cell(ws2.cell(row=r, column=2, value=name))
-        style_cell(ws2.cell(row=r, column=3, value=unit))
+        style_cell(ws2.cell(row=r, column=3, value=("м² участка" if is_mp_stage and code != "G.10.50.01" else unit)))
         for block_name, (qty_col, rate_col) in glen_cols_for_block.items():
             qty_val = float(g_length_qty_series[block_name].get(code, 0.0))
+            if is_mp_stage and code != "G.10.50.01":
+                qty_val = f"='{HELPER_SHEET_NAME}'!{COL['Площадь участка блока, га']}{first_row1 + all_block_names.index(block_name)}*10000"
             rate_val = float(g_length_rate_series[block_name].get(code, 0.0))
             style_cell(ws2.cell(row=r, column=column_index_from_string(qty_col), value=qty_val), number_format="0.0", fill=ui_v2.BLUE)
             style_cell(ws2.cell(row=r, column=column_index_from_string(rate_col), value=rate_val), number_format=MONEY_FMT, fill=ui_v2.YELLOW)
@@ -4140,9 +4165,9 @@ def build_excel_report(state) -> bytes:
             return
         if letter is not None:
             style_cell(ws_report.cell(row=row, column=1, value=letter))
-        if num1 is not None:
+        if num1 not in (None, 0):
             style_cell(ws_report.cell(row=row, column=2, value=num1))
-        if num2 is not None:
+        if num2 not in (None, 0):
             style_cell(ws_report.cell(row=row, column=3, value=num2))
         cell_d = ws_report.cell(row=row, column=4, value=label)
         style_cell(cell_d)
@@ -4340,7 +4365,7 @@ def build_excel_report(state) -> bytes:
             catalog_children[row_cursor] = []
             catalog_children[cur_group_row].append(row_cursor)
         else:  # leaf
-            parent = cur_group_row if num1 is None else cur_subgroup_row
+            parent = cur_group_row if num1 is None or letter == "E" else cur_subgroup_row
             catalog_children.setdefault(parent, []).append(row_cursor)
         row_cursor += 1
     catalog_end_row = row_cursor - 1
@@ -4352,6 +4377,10 @@ def build_excel_report(state) -> bytes:
             if _level == "subgroup" and _letter in "ABCDE" and _num1 is not None:
                 _code = f"{_letter}.{_num1:02d}"
                 return r_leaf_formula(("ITEMS", _code), name)
+            if _level == "leaf" and _letter == "B" and _num1 == 20:
+                return 0
+            if _level == "leaf" and _letter == "E":
+                return r_leaf_formula(("ITEMS", "E.20"), name)
             if _level == "leaf" and _letter in "ABCDE":
                 return 0
         source = catalog_source[row]
@@ -4587,13 +4616,21 @@ def report_download():
             "facade_modes", "tep_store", "block_elevator_stops", "block_g_area", "block_g_length",
             "block_z_pct", "block_z_fixed", "indirect_items", "block_infra"}
     state = {key: deepcopy(st.session_state[key]) for key in keys}
+    if is_mp_stage:
+        state["block_g_length"] = deepcopy(st.session_state.block_g_mp)
+        for _, row in blocks.iterrows():
+            name = row["Название блока"]
+            frame = state["block_g_length"][name]
+            mask = frame["Код"] != "G.10.50.01"
+            frame.loc[mask, "Кол-во"] = float(row["Площадь участка блока, га"]) * 10000
+            frame.loc[mask, "Единица измерения"] = "м² участка"
     return partial(build_excel_report, state)
 
 
 excel_slot.download_button(
     label="Скачать отчёт по экономике",
     data=report_download(),
-    file_name=f"{_slugify(project_name)}_{scenario_name}{'_черновик' if is_draft else ''}.xlsx",
+    file_name=f"{_slugify(project_name)}_{_slugify(st.session_state.get('version_name_input', 'Исходная'))}_{scenario_name}{'_черновик' if is_draft else ''}.xlsx",
     mime=EXCEL_MIME, icon=":material/download:", width="stretch", on_click="ignore",
     help="Итоги, бюджет по статьям и расшифровки затрат.",
 )
@@ -4619,15 +4656,11 @@ elif st.session_state.get("_save_write_error"):
 elif STORAGE_MODE == "local":
     save_status.caption("Сохранено на сервере · скачайте архив, чтобы защитить работу от перезапуска.")
 else:
-    writer = _get_ya_writer()
-    if writer.errors.get(_save_path):
-        save_status.error("Ошибка сохранения на Яндекс Диск · скачайте архив.")
-    elif writer.latest_text(_save_path):
-        save_status.caption("Автосохранение на Яндекс Диск · отправляется.")
-    elif _save_path in writer.last_ok:
-        save_status.caption("Сохранено на Яндекс Диск.")
+    _confirmed = st.session_state.get("_confirmed_save_at")
+    if _confirmed:
+        save_status.caption(f"Сохранено на Яндекс Диск: {_confirmed}")
     else:
-        save_status.caption("Автосохранение на Яндекс Диск включено.")
+        save_status.caption("Изменения ожидают подтверждения сохранения.")
 
 if st.session_state.pop('_refresh_after_row_change', False):
     st.rerun()

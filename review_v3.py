@@ -32,7 +32,7 @@ def normalise_details(frame):
 
 
 def prepare(ss, names, ep_items):
-    for key in ['block_mp_rates','mp_sections','ep_details','legacy_rates','thermal_kind','facade_modes','thermal_included']:
+    for key in ['block_mp_rates','mp_sections','ep_details','legacy_rates','legacy_mp_rates','thermal_kind','facade_modes','thermal_included']:
         ss.setdefault(key,{})
     ss.setdefault('legacy_warnings',[])
     for name in names:
@@ -46,7 +46,7 @@ def prepare(ss, names, ep_items):
                 if msg not in ss.legacy_warnings:ss.legacy_warnings.append(msg)
         tep.setdefault(HEAT_KEY,0.0)
         old=ss.block_rates.get(name)
-        if ss.get('methodology_revision')!=3 and old is not None:
+        if old is not None and (ss.get('methodology_revision')!=4 or ('Код' in old and 'D' not in set(old['Код']))):
             ss.legacy_rates.setdefault(name,old.copy())
         if old is not None and 'Код' in old and 'D.30.20' not in set(old['Код']):
             selected='D.30.20.02' if ss.thermal_kind[name]=='Котельная' else 'D.30.20.01'
@@ -55,12 +55,18 @@ def prepare(ss, names, ep_items):
                 match['Код']='D.30.20';old=pd.concat([old,match],ignore_index=True)
         ss.block_rates[name]=normalise_rates(old,ep_items,'EP')
         ss.block_rates[name]['Применимость']='Применяется'
-        ss.block_mp_rates[name]=normalise_rates(ss.block_mp_rates.get(name),MP_ITEMS,'MP')
+        old_mp=ss.block_mp_rates.get(name)
+        if ss.get('methodology_revision') != 4 and old_mp is not None:
+            ss.legacy_mp_rates.setdefault(name, old_mp.copy())
+        if ss.get('methodology_revision') != 4 and (old is not None or old_mp is not None):
+            msg=f'{name}: прежние ставки D и дверей сохранены в архиве; заполните новые укрупнённые ставки.'
+            if msg not in ss.legacy_warnings: ss.legacy_warnings.append(msg)
+        ss.block_mp_rates[name]=normalise_rates(old_mp,MP_ITEMS,'MP')
         ss.block_mp_rates[name]['Применимость']='Применяется'
         ss.mp_sections.setdefault(name,pd.DataFrame(columns=SECTION_COLS))
         ss.ep_details[name]=normalise_details(ss.ep_details.get(name,pd.DataFrame(columns=DETAIL_COLS)))
         ss.facade_modes.setdefault(name, 'Укрупнённый')
-    ss.methodology_revision=3
+    ss.methodology_revision=4
 
 
 def facade_cost(rows, area, rate, mode):
@@ -526,7 +532,7 @@ def add_review_report(wb,ss,blocks,items,mp,item_costs,qty,factor,helper,colmap,
                 key={'G_AREA':'block_g_area','G_LENGTH':'block_g_length','Z_PCT':'block_z_pct','Z_FIXED':'block_z_fixed'}[kind]
                 rr=ss[key][name].set_index('Код').loc[code]
                 if kind=='G_AREA':volume=number(matrix.loc[name,'Площадь участка блока, га']);rate=number(rr[RATE])
-                elif kind=='G_LENGTH':volume=number(rr['Кол-во']);rate=number(rr[RATE])
+                elif kind=='G_LENGTH':volume=number(rr['Кол-во']);rate=number(rr[RATE]);u='м² участка' if mp and code!='G.10.50.01' else 'пог. м'
                 elif kind=='Z_PCT':rate=number(rr['Ставка, доля от СМР+G']);volume='СМР+G+паркинг'
                 else:volume=1;rate=number(rr.get('Сумма, руб'))
             elif kind=='INFRA':
