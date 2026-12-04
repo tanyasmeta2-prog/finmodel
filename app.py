@@ -687,7 +687,6 @@ REPORT_ROWS = [
     ("leaf", "G", 10, 30, "Земляные работы по подготовке площадки", ("G_AREA", "G.10.30")),
     ("leaf", "G", 10, 40, "Удаление, вывоз и утилизация материалов и мусора", None),
     ("leaf", "G", 10, 50, "Инженерная подготовка территории", ("G_AREA", "G.10.50")),
-    ("leaf", "G", 10, 51, "Подпорные стенки", ("G_LENGTH", "G.10.50.01")),
     ("subgroup", "G", 20, None, "Благоустройство и озеленение", None),
     ("leaf", "G", 20, 10, "Дороги", ("G_AREA", "G.20.10")),
     ("leaf", "G", 20, 20, "Автостоянки", None),
@@ -4384,6 +4383,10 @@ def build_excel_report(state) -> bytes:
             if _level == "leaf" and _letter in "ABCDE":
                 return 0
         source = catalog_source[row]
+        if source == ("G_AREA", "G.10.50"):
+            base = r_leaf_formula(source, name).removeprefix("=")
+            wall = r_leaf_formula(("G_LENGTH", "G.10.50.01"), name).removeprefix("=")
+            return f"=({base})+({wall})"
         if source is not None:
             return r_leaf_formula(source, name)
         children = catalog_children.get(row) or []
@@ -4553,7 +4556,11 @@ def build_excel_report(state) -> bytes:
     for _name in all_block_names:
         for _kind, _items in [("G_AREA", ITEMS_G_AREA), ("G_LENGTH", ITEMS_G_LENGTH), ("Z_PCT", ITEMS_Z_PCT), ("Z_FIXED", ITEMS_Z_FIXED)]:
             for _code, _label, *_ in _items:
+                if _code == "G.10.50.01":
+                    continue
                 ws_gz.append([_name, _code, _label, r_leaf_formula((_kind, _code), _name)])
+                if _code == "G.10.50":
+                    ws_gz.append([_name, "G.10.50.01", "Подпорные стенки", r_leaf_formula(("G_LENGTH", "G.10.50.01"), _name)])
     ws_infra = wb.create_sheet("Инфраструктура — состав")
     report.report_heading(ws_infra, report_context, ["Блок", "Статья", "Сумма, руб.", "Со сценарием, руб."])
     for _name in all_block_names:
@@ -4590,6 +4597,10 @@ def build_excel_report(state) -> bytes:
     }
     report.report_table(ws_report, ROW_BLOCK_HDR, report_last_row, 1, n_cols_report,
                         totals=report_totals, subheaders=report_sections)
+    # Части кодов затрат — целые значения, а не денежные показатели.
+    for row, *_ in catalog_rows_meta:
+        for column in (2, 3):
+            ws_report.cell(row=row, column=column).number_format = "0"
     report.negative_values(ws_report, f"E{ROW_PROFIT}:{get_column_letter(n_cols_report)}{ROW_MARGIN}")
     wb.calculation.fullCalcOnLoad = True
     if calculation_issues:

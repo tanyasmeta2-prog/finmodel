@@ -516,7 +516,11 @@ def add_review_report(wb,ss,blocks,items,mp,item_costs,qty,factor,helper,colmap,
     budget=init('Бюджет по статьям',headers);budget.freeze_panes='E6'
     all_items=[(c,n,g,'AE',u) for c,n,g,u,_,_ in items]
     all_items += [('PARK','СМР паркинга','Паркинг','PARK','компл.')]
-    all_items += [(c,n,'G','G_AREA','га участка') for c,n,*_ in g_area]+[(c,n,'G','G_LENGTH','п.м.') for c,n,*_ in g_length]
+    for c,n,*_ in g_area:
+        all_items.append((c,n,'G','G_AREA','га участка'))
+        if c=='G.10.50':
+            all_items.append(('G.10.50.01','Подпорные стенки','G','G_LENGTH','п.м.'))
+    all_items += [(c,n,'G','G_LENGTH','п.м.') for c,n,*_ in g_length if c!='G.10.50.01']
     all_items += [(c,n,'Z','Z_PCT','доля от базы') for c,n,*_ in z_pct]+[(c,n,'Z','Z_FIXED','прямой ввод') for c,n,*_ in z_fixed]+[('Z.50.10','Инфраструктура блока','Инфраструктура','INFRA','компл.')]
     matrix=blocks.set_index('Название блока');store='block_mp_rates' if mp else 'block_rates'
     for code,label,group,kind,unit in all_items:
