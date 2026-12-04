@@ -564,7 +564,7 @@ def add_review_report(wb,ss,blocks,items,mp,item_costs,qty,factor,helper,colmap,
         c=9+i*6;budget.cell(total_row,c,f'=SUM({xlcol(c)}6:{xlcol(c)}{last_article})')
     finish(budget, totals={total_row}, gutters={4 + i * 6 for i in range(len(names) + 1)})
     for i,name in enumerate(names):
-        start=5+i*6;last=start+4;budget.column_dimensions.group(xlcol(start),xlcol(last-1),hidden=True);budget.column_dimensions[xlcol(last)].collapsed=True
+        start=5+i*6;last=start+4;budget.column_dimensions.group(xlcol(start),xlcol(last-1),hidden=False);budget.column_dimensions[xlcol(last)].collapsed=False
         budget.column_dimensions[xlcol(last+1)].width=3
         for r in range(6,budget.max_row+1):budget.cell(r,last+1).fill=PatternFill(fill_type=None)
         budget.column_dimensions[xlcol(start+3)].width=42

@@ -72,14 +72,14 @@ from openpyxl.utils import column_index_from_string, get_column_letter
 def refresh_ui_after_deploy(revision):
     import review_v3
 
+    reload(method_v2)
     reload(review_v3)
     reload(ui_v2)
 
 
 # A Streamlit Cloud source update can rerun this script in the existing Python process.
 # Refresh the two UI modules when that process still holds the previous interface.
-if not hasattr(ui_v2, "reset_editors"):
-    refresh_ui_after_deploy("stable-input")
+refresh_ui_after_deploy("export-stage-20261204")
 @st.cache_resource
 def refresh_excel_import_after_deploy():
     reload(sparse_excel)
@@ -4675,7 +4675,7 @@ def report_download():
 
 excel_slot.download_button(
     label="Скачать отчёт по экономике",
-    data=report_download(),
+    data=report_download()(),
     file_name=f"{_slugify(project_name)}_{_slugify(st.session_state.get('version_name_input', 'Исходная'))}_{scenario_name}{'_черновик' if is_draft else ''}.xlsx",
     mime=EXCEL_MIME, icon=":material/download:", width="stretch", on_click="ignore",
     help="Итоги, бюджет по статьям и расшифровки затрат.",
@@ -4683,7 +4683,7 @@ excel_slot.download_button(
 archive_download = partial(build_template_bytes, collect_template_data())
 for slot, key in ((archive_slot, "download_archive"), (reset_archive_slot, "download_before_reset")):
     slot.download_button(
-        "Скачать архив для продолжения", data=archive_download,
+        "Скачать архив для продолжения", data=archive_download(),
         file_name=f"{_slugify(project_name)}_архив.xlsx", mime=EXCEL_MIME, key=key,
         icon=":material/download:", width="stretch", on_click="ignore",
     )
