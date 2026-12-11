@@ -79,7 +79,7 @@ def refresh_ui_after_deploy(revision):
 
 # A Streamlit Cloud source update can rerun this script in the existing Python process.
 # Refresh the two UI modules when that process still holds the previous interface.
-refresh_ui_after_deploy("export-stage-20261204")
+refresh_ui_after_deploy("geometry-restore-20261211")
 @st.cache_resource
 def refresh_excel_import_after_deploy():
     reload(sparse_excel)
