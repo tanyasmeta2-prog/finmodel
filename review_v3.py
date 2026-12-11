@@ -73,7 +73,12 @@ def prepare(ss, names, ep_items):
         old_mp=ss.block_mp_rates.get(name)
         ss.block_mp_rates[name]=normalise_rates(old_mp,MP_ITEMS,'MP')
         ss.block_mp_rates[name]['Применимость']='Применяется'
-        ss.mp_sections.setdefault(name,pd.DataFrame(columns=SECTION_COLS))
+        # Empty saved tables are restored from JSON without column metadata.
+        # Rebuild the geometry schema while preserving any existing rows.
+        sections = ss.mp_sections.get(name)
+        if not isinstance(sections, pd.DataFrame):
+            sections = pd.DataFrame(columns=SECTION_COLS)
+        ss.mp_sections[name] = sections.reindex(columns=SECTION_COLS)
         ss.ep_details[name]=normalise_details(ss.ep_details.get(name,pd.DataFrame(columns=DETAIL_COLS)))
         ss.facade_modes.setdefault(name, 'Укрупнённый')
     ss.methodology_revision=5
