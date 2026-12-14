@@ -79,7 +79,7 @@ def refresh_ui_after_deploy(revision):
 
 # A Streamlit Cloud source update can rerun this script in the existing Python process.
 # Refresh the two UI modules when that process still holds the previous interface.
-refresh_ui_after_deploy("geometry-restore-20261211")
+refresh_ui_after_deploy("doors-versions-20261214")
 @st.cache_resource
 def refresh_excel_import_after_deploy():
     reload(sparse_excel)
@@ -2534,11 +2534,31 @@ with st.sidebar:
         _new_version = st.text_input("Название новой версии", key="_new_version_name")
         if st.button("Создать копию версии", disabled=not _new_version.strip()):
             from uuid import uuid4
-            st.session_state["version_name_input"] = _new_version.strip()
-            st.session_state["version_id"] = uuid4().hex
-            st.session_state.pop("_last_saved_sig", None)
-            st.session_state.pop("_confirmed_save_at", None)
-            st.rerun()
+            _user, _project = current_user_and_project()
+            _previous_ref = current_save_path()
+            if not _previous_ref:
+                st.error("Укажите имя и название проекта перед созданием версии.")
+            else:
+                # Persist the source before changing the identity of the copy.
+                st.session_state.pop("_last_saved_sig", None)
+                autosave_write(_previous_ref, _user, _project)
+                if st.session_state.get("_save_write_error"):
+                    st.error("Не удалось сохранить исходную версию: " + st.session_state["_save_write_error"])
+                else:
+                    _old_name = st.session_state.get("version_name_input", "Исходная")
+                    _old_id = st.session_state.get("version_id", "")
+                    st.session_state["version_name_input"] = _new_version.strip()
+                    st.session_state["version_id"] = uuid4().hex
+                    st.session_state.pop("_last_saved_sig", None)
+                    autosave_write(current_save_path(), _user, _project)
+                    if st.session_state.get("_save_write_error"):
+                        st.session_state["version_name_input"] = _old_name
+                        st.session_state["version_id"] = _old_id
+                        st.error("Не удалось сохранить новую версию: " + st.session_state["_save_write_error"])
+                    else:
+                        _invalidate_list_cache()
+                        st.session_state.pop("_project_picker", None)
+                        st.rerun()
     st.button("Сохранить сейчас", on_click=lambda: st.session_state.pop("_last_saved_sig", None))
 
     if STORAGE_MODE == "yadisk":
@@ -2864,6 +2884,9 @@ with sub_ep:
             volume_names = res_block_names if show_all_volumes else [focus_block]
             ui_v2.render_ep_volumes(st, volume_names, EP_ONLY_PARAMS + method_v2.EXTRA_PARAMS, _tep_get, _tep_set)
         if focus_block in res_block_names and is_mp_stage:
+            st.markdown("**Квартиры — база расчёта квартирных дверей**")
+            _apartments = ui_v2.editor(st, pd.DataFrame([{"Параметр": "Квартир", "Ед.": "шт", focus_block: _tep_get(focus_block, "Кол-во квартир, шт")}]), key="mp_apartment_count", row_identity=[focus_block], hide_index=True, width="stretch", disabled=["Параметр", "Ед."], column_config={focus_block: st.column_config.NumberColumn(min_value=0, step=1)})
+            _tep_set(focus_block, "Кол-во квартир, шт", method_v2.number(_apartments.iloc[0][focus_block]))
             ui_v2.render_geometry(st, focus_block)
         elif focus_block in res_block_names:
             ui_v2.render_details(st, focus_block)

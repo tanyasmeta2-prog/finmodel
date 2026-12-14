@@ -71,10 +71,20 @@ def prepare(ss, names, ep_items):
         ss.block_rates[name]=normalise_rates(old,ep_items,'EP')
         ss.block_rates[name]['Применимость']='Применяется'
         old_mp=ss.block_mp_rates.get(name)
+        if isinstance(old_mp, pd.DataFrame) and 'Код' in old_mp:
+            combined = old_mp[old_mp['Код'] == 'B.20.30']
+            if not combined.empty:
+                archive = ss.legacy_mp_rates.get(name, pd.DataFrame())
+                if 'Код' in archive:
+                    archive = archive[archive['Код'] != 'B.20.30']
+                ss.legacy_mp_rates[name] = pd.concat([archive, combined], ignore_index=True)
+                old_mp = old_mp[old_mp['Код'] != 'B.20.30']
+                msg = f'{name}: прежняя общая ставка дверей МП сохранена в архиве; заполните отдельно ставки квартирных дверей и дверей МОП.'
+                if msg not in ss.legacy_warnings: ss.legacy_warnings.append(msg)
         ss.block_mp_rates[name]=normalise_rates(old_mp,MP_ITEMS,'MP')
         ss.block_mp_rates[name]['Применимость']='Применяется'
-        # Empty saved tables are restored from JSON without column metadata.
-        # Rebuild the geometry schema while preserving any existing rows.
+        # JSON stores rows, so an empty table reloads without column metadata.
+        # Restore the schema without discarding any saved geometry values.
         sections = ss.mp_sections.get(name)
         if not isinstance(sections, pd.DataFrame):
             sections = pd.DataFrame(columns=SECTION_COLS)
