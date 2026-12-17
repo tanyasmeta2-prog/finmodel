@@ -2334,9 +2334,52 @@ def sparse_template_fields():
     return dict(zip(sparse_excel.SHEETS, (tep, prices, volumes, rates)))
 
 
-def plan_sparse_import(updates, warnings, audit):
-    return sparse_excel.merge_updates(
-        st.session_state, updates, warnings, generate_default_table(),
+def is_volume_field(field):
+    return (field.store in {"blocks_df", "tep_store", "block_elevator_stops", "mp_sections",
+                            "thermal_kind", "facade_modes"}
+            or (field.store in {"block_g_length", "block_g_mp"} and field.column == "Кол-во")
+            or (field.store == "ep_details" and field.column == "Объем"))
+
+
+def plan_sparse_import(updates, warnings, audit, replace=False):
+    state = st.session_state
+    cleared = {}
+    if replace:
+        updates = [u for u in updates if is_volume_field(u[2])]
+        targets = {name for _, name, f, value in updates
+                   if f.column != "Тип блока" and not f.options and value > 0}
+        updates = [u for u in updates if u[1] in targets]
+        blocks = state.get("blocks_df", generate_default_table()).copy()
+        for _, name, f, value in updates:
+            if f.column == "Тип блока" and name in set(blocks["Название блока"]):
+                if value != blocks.loc[blocks["Название блока"] == name, "Тип блока"].iloc[0]:
+                    warnings.append(f"Тип блока «{name}» не совпадает с файлом.")
+        existing = targets.intersection(blocks["Название блока"])
+        if existing:
+            cleared["blocks_df"] = blocks
+            blocks.loc[blocks["Название блока"].isin(existing), MAIN_TABLE_NUMERIC_COLS] = 0.0
+            for key in ("tep_store", "mp_sections", "block_elevator_stops",
+                        "block_g_length", "block_g_mp", "ep_details"):
+                data = cleared[key] = deepcopy(state.get(key, {}))
+                for name in existing:
+                    if key == "tep_store":
+                        data[name] = {}
+                    elif key == "mp_sections":
+                        data[name] = pd.DataFrame(columns=method_v2.SECTION_COLS)
+                    elif key == "block_elevator_stops":
+                        data[name] = 0.0
+                    elif name in data:
+                        data[name]["Объем" if key == "ep_details" else "Кол-во"] = 0.0
+                        if key == "ep_details":
+                            data[name].loc[data[name]["Статус"] == "Рассчитан", "Статус"] = "Нет данных"
+            for name in sorted(existing):
+                old = state.get("mp_sections", {}).get(name, [])
+                audit.append({"УБ": name, "Поле": "ТЭП, объёмы МП и ЭП, геометрия",
+                              "Действие": "Очистить перед загрузкой", "Было": f"Строк геометрии — {len(old)}",
+                              "Из файла": "Только новые объёмы"})
+            state = cleared
+    changes, count = sparse_excel.merge_updates(
+        state, updates, warnings, generate_default_table(),
         {
             "block_rates": DEFAULT_RATES_DF,
             "block_mp_rates": method_v2.rates_frame(method_v2.MP_ITEMS),
@@ -2346,6 +2389,13 @@ def plan_sparse_import(updates, warnings, audit):
         {"_cascade_prices": PRICE_COLS, "_cascade_smr_parking": SMR_PARKING_RATE_COLS},
         audit=audit,
     )
+    if replace:
+        for name in targets:
+            frame = changes.get("mp_sections", cleared.get("mp_sections", {})).get(name)
+            if frame is not None:
+                _, errors = method_v2.geometry(frame.to_dict("records"))
+                warnings.extend(f"{name} · {error}" for error in errors)
+    return {**cleared, **changes}, count
 
 
 def inspect_input_file(data, allow_zeros):
@@ -2386,10 +2436,9 @@ def render_input_preview():
     )
     if uploaded is None:
         return
-    allow_zeros = st.checkbox(
-        "Применить явно указанные нули", key=f"input_zeros_{generation}",
-        help="Пустые ячейки всегда пропускаются. Включите, если в файле нужно обнулить значения.",
-    )
+    mode_slot = st.empty()
+    zero_slot = st.empty()
+    allow_zeros = False
     cache_key = (uploaded.file_id, allow_zeros)
     cached = st.session_state.get("_input_preview")
     if cached is None or cached[0] != cache_key:
@@ -2412,6 +2461,24 @@ def render_input_preview():
                   on_click=apply_input_plan, args=(kind, payload, 0))
         return
 
+    mode = mode_slot.radio("Режим загрузки", ["Дополнить объёмы", "Заменить объёмы полностью"],
+                           horizontal=True, key=f"volume_mode_{uploaded.file_id}")
+    replace = mode == "Заменить объёмы полностью"
+    if replace:
+        st.warning("В выбранных блоках будут очищены ТЭП, объёмы МП и ЭП и все строки геометрии. "
+                   "Пустые поля останутся нулевыми. Ставки и цены из файла игнорируются. "
+                   "Для остальных блоков выберите «Пропустить».")
+        payload = [u for u in payload if is_volume_field(u[2])]
+        valid = {n for _, n, f, v in payload if f.column != "Тип блока" and not f.options and v > 0}
+        payload = [u for u in payload if u[1] in valid]
+        skipped = []
+        if not valid:
+            st.error("В файле нет положительных объёмов для замены.")
+            return
+    else:
+        st.caption("Обновляются заполненные поля, включая цены и ставки. Остальные значения и строки секций сохраняются.")
+        if zero_slot.checkbox("Применить явно указанные нули", key=f"input_zeros_{generation}"):
+            _, payload, warnings, skipped = inspect_input_file(uploaded.getvalue(), True)
     file_names = list(dict.fromkeys(name for _, name, _, _ in payload))
     targets = {}
     if file_names:
@@ -2437,7 +2504,7 @@ def render_input_preview():
         return
     mapped = [(address, targets[name], field, value) for address, name, field, value in payload if name in targets]
     audit = []
-    changes, count = plan_sparse_import(mapped, warnings, audit)
+    changes, count = plan_sparse_import(mapped, warnings, audit, replace)
     if audit:
         preview = pd.DataFrame(audit)
         changed = preview[preview["Действие"] != "Без изменений"]
@@ -2449,7 +2516,16 @@ def render_input_preview():
                 st.write(msg)
     if count == 0:
         st.info("В файле нет значений для применения.")
-    st.button("Применить данные из Excel", disabled=not count, key=f"apply_excel_{generation}",
+    ready = bool(count)
+    if replace and ready:
+        st.write("Блоки для замены или создания — " + ", ".join(targets.values()))
+        if warnings:
+            st.error("Исправьте замечания в файле перед полной заменой.")
+            ready = False
+        else:
+            ready = st.checkbox("Подтверждаю полную замену объёмов в выбранных блоках",
+                                key=f"confirm_replace_{uploaded.file_id}_{tuple(targets.items())}")
+    st.button("Применить данные из Excel", disabled=not ready, key=f"apply_excel_{generation}",
               on_click=apply_input_plan, args=(kind, changes, count))
 
 
