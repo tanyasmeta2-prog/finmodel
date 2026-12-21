@@ -720,7 +720,7 @@ REPORT_ROWS = [
     ("leaf", "G", 10, 50, "Инженерная подготовка территории", ("G_AREA", "G.10.50")),
     ("subgroup", "G", 20, None, "Благоустройство и озеленение", None),
     ("leaf", "G", 20, 10, "Дороги", ("G_AREA", "G.20.10")),
-    ("leaf", "G", 20, 20, "Автостоянки", None),
+    ("leaf", "G", 20, 20, "Автостоянки", ("PARK", "G.20.20")),
     ("leaf", "G", 20, 30, "Пешеходные дороги", ("G_AREA", "G.20.30")),
     ("leaf", "G", 20, 40, "МАФ, оборудование детских площадок, постоянный забор", ("G_AREA", "G.20.40")),
     ("leaf", "G", 20, 50, "Озеленение", ("G_AREA", "G.20.50")),
@@ -4247,6 +4247,9 @@ def build_excel_report(state) -> bytes:
         if source is None:
             return 0
         kind, code = source
+        if kind == "PARK":
+            # Сумма по блоку уже включает коэффициент сценария.
+            return f"='{SHEET2_NAME}'!{get_column_letter(GZ_COL_PARKING)}{gz_row_for_block[name]}"
         if kind == "INFRA_Z5010":
             return f"='{HELPER_SHEET_NAME}'!{COL['Инфраструктура блока (Z5010), руб']}{helper_row_for_block[name]}"
         if kind == "ITEMS" and block_types_all.get(name) != TYPE_RESIDENTIAL:
@@ -4474,6 +4477,7 @@ def build_excel_report(state) -> bytes:
         ROW_SMR_TOTAL,
         lambda n: (
             f"={get_column_letter(r_sum_col[n])}{ROW_KOROBKA_TOTAL}+{r_helper_ref('Наружные работы блока (G), руб', n)}"
+            f"+{r_leaf_formula(('PARK', 'G.20.20'), n)[1:]}"
         ),
         bold=True,
     )

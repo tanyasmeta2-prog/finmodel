@@ -540,9 +540,10 @@ def add_review_report(wb,ss,blocks,items,mp,item_costs,qty,factor,helper,colmap,
     for name in names:headers += ['🔒 Ед. / база','🔒 Объём / база','🔒 Ставка / доля','🔒 Состав ставки / уточнение',f'🔒 Сумма · {name}, руб','']
     budget=init('Бюджет по статьям',headers);budget.freeze_panes='E6'
     all_items=[(c,n,g,'AE',u) for c,n,g,u,_,_ in items]
-    all_items += [('PARK','СМР паркинга','Паркинг','PARK','компл.')]
     for c,n,*_ in g_area:
         all_items.append((c,n,'G','G_AREA','га участка'))
+        if c=='G.20.10':
+            all_items.append(('G.20.20','Автостоянки','G','PARK','компл.'))
         if c=='G.10.50':
             all_items.append(('G.10.50.01','Подпорные стенки','G','G_LENGTH','п.м.'))
     all_items += [(c,n,'G','G_LENGTH','п.м.') for c,n,*_ in g_length if c!='G.10.50.01']
@@ -568,9 +569,8 @@ def add_review_report(wb,ss,blocks,items,mp,item_costs,qty,factor,helper,colmap,
                 volume=1;rate=float(pd.to_numeric(ss["block_infra"][name]['Сумма, руб'],errors='coerce').fillna(0).sum());amount=f'={xlcol(start+2)}{row}*{factor_ref}';comment='Расшифровка: «Инфраструктура — состав»'
             elif kind=='PARK':
                 volume=1
-                block=matrix.loc[name]
-                rate=(number(block['Прямые затраты'])-number(block['Наружные работы блока (G), руб'])-number(block['Прочие затраты блока (Z), руб'])-number(block['Инфраструктура блока (Z5010), руб'])-number(block['Себестоимость коробки (методика)']))/factor
-                amount=f'={xlcol(start+2)}{row}*{factor_ref}'
+                amount=leaf_formula((kind,code),name)
+                rate=f'=IFERROR({xlcol(start+4)}{row}/{factor_ref},0)'
             for j,value in enumerate([u,volume,rate,comment,amount]):budget.cell(row,start+j,value)
             if kind=='Z_PCT':budget.cell(row,start+2).number_format=PERCENT
     last_article=budget.max_row
