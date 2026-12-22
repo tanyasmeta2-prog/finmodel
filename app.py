@@ -984,31 +984,50 @@ def _ya_download(name: str) -> str:
 
 
 def _ya_list() -> list:
-    r = requests.get(
-        YA_API,
-        params={
-            "path": YA_FOLDER, "limit": 1000,
-            "fields": "_embedded.items.name,_embedded.items.type,_embedded.items.modified,"
-                      "_embedded.items.custom_properties",
-        },
-        headers=_ya_headers(), timeout=YA_TIMEOUT,
-    )
-    if r.status_code == 404:  # папки еще нет — сохранений нет
-        return []
-    items = []
-    for it in _ya_check(r).json().get("_embedded", {}).get("items", []):
-        if it.get("type") != "file" or not it.get("name", "").endswith(".json"):
-            continue
-        props = it.get("custom_properties") or {}
-        if props.get("user_name") and props.get("project_name"):
-            items.append({
-                "user_name": props["user_name"],
-                "project_name": props["project_name"],
-                "version_name": props.get("version_name", "Исходная"),
-                "saved_at": props.get("saved_at") or it.get("modified", ""),
-                "ref": it["name"],
-            })
-    return items
+    owner = st.session_state.get("user_name_input", "").strip().casefold()
+    items, seen = [], set()
+    offset = 0
+    while True:
+        r = requests.get(
+            YA_API, params={
+                "path": YA_FOLDER, "limit": 1000, "offset": offset,
+                "fields": "_embedded.total,_embedded.items.name,_embedded.items.type,"
+                          "_embedded.items.modified,_embedded.items.custom_properties",
+            }, headers=_ya_headers(), timeout=YA_TIMEOUT,
+        )
+        if r.status_code == 404:
+            return items
+        page = _ya_check(r).json().get("_embedded", {})
+        entries = page.get("items", [])
+        for it in entries:
+            name = it.get("name", "")
+            if it.get("type") != "file" or not name.endswith(".json") or name in seen:
+                continue
+            seen.add(name)
+            props = it.get("custom_properties") or {}
+            # Загрузка файла и запись свойств Диска выполняются отдельно.
+            # Восстанавливаем список по содержимому без записи на Диск.
+            if not props.get("user_name") or not props.get("project_name"):
+                if not owner or not name.casefold().startswith(_slugify(owner) + "__"):
+                    continue
+                try:
+                    props = json.loads(_ya_download(name)).get("_meta") or {}
+                    if not isinstance(props, dict) or str(props.get("user_name", "")).strip().casefold() != owner:
+                        continue
+                except (ValueError, AttributeError, requests.RequestException, RuntimeError, KeyError):
+                    continue
+            user = str(props.get("user_name") or "").strip()
+            project = str(props.get("project_name") or "").strip()
+            if user and project:
+                items.append({
+                    "user_name": user, "project_name": project,
+                    "version_name": props.get("version_name") or "Исходная",
+                    "saved_at": str(props.get("saved_at") or it.get("modified", "")),
+                    "ref": name,
+                })
+        offset += len(entries)
+        if not entries or offset >= page.get("total", offset):
+            return items
 
 
 def _ya_delete(name: str):
@@ -1108,6 +1127,11 @@ def list_saved_projects() -> list:
     """Список всех сохранений (метаданные), новые сверху."""
     if STORAGE_MODE == "yadisk":
         cache = st.session_state.get("_saves_cache")
+        owner = st.session_state.get("user_name_input", "").strip().casefold()
+        if st.session_state.get("_saves_cache_owner") != owner:
+            cache = None
+            _invalidate_list_cache()
+            st.session_state["_saves_cache_owner"] = owner
         if cache and (datetime.now().timestamp() - cache[0]) < YA_LIST_TTL:
             return cache[1]
         try:
